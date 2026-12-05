@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A domain embedding model on 2 CPUs and 4 GB — Argot Labs</title>
+    <meta name="description" content="argot-inference is a small Rust server that runs our model on a CPU. What it costs in latency and memory, what it keeps in accuracy, and the ideas that did not help." />
+    <link rel="canonical" href="https://argot-labs.github.io/blog/argot-inference/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="A domain embedding model on 2 CPUs and 4 GB — Argot Labs" />
+    <meta property="og:description" content="argot-inference is a small Rust server that runs our model on a CPU. What it costs in latency and memory, what it keeps in accuracy, and the ideas that did not help." />
+    <meta property="og:url" content="https://argot-labs.github.io/blog/argot-inference/" />
+    <meta property="og:image" content="https://argot-labs.github.io/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate" type="application/atom+xml" href="/feed.xml" title="Argot Labs" />
+    <meta name="theme-color" content="#05070a" />
+    <script>
+      // before the first paint, so a reader who chose the light theme does not see a dark flash
+      try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}
+    </script>
+    <script type="module" crossorigin src="/assets/index-D1SfxbU_.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CjGkkAJq.css">
+  </head>
+  <body>
+    <div id="root"><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap header-row"><a class="wordmark" href="/"><svg class="bulb  wordmark-bulb" viewBox="0 0 200 224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><defs><radialGradient id="glow-mark" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe8be" stop-opacity="0.95"></stop><stop offset="35%" stop-color="#ffbe5c" stop-opacity="0.4"></stop><stop offset="100%" stop-color="#ffbe5c" stop-opacity="0"></stop></radialGradient></defs><circle class="bulb-glow" cx="100" cy="108" r="76" fill="url(#glow-mark)"></circle><g stroke="currentColor" stroke-width="8"><path class="bulb-line bulb-glass" pathLength="1" d="M 55.67 136.74 A 72 72 0 1 1 144.33 136.74"></path><path class="bulb-line bulb-neck" pathLength="1" d="M 55.67 136.74 L 78 188 M 144.33 136.74 L 122 188"></path><path class="bulb-line bulb-base" pathLength="1" d="M 73 188 H 127 M 77 201 H 123 M 82 214 H 118"></path></g><path class="bulb-line bulb-filament" pathLength="1" d="M 87 128 V 100 L 100 114 L 113 100 V 128" stroke-width="9"></path></svg><span>argot <em>labs</em></span></a><nav aria-label="Main"><a href="/releases/">Releases</a><a href="/blog/" aria-current="page">Blog</a><a href="/about/">About</a><a class="nav-out" href="https://github.com/argot-labs" rel="noopener">GitHub</a><a class="nav-out" href="https://huggingface.co/argot-labs" rel="noopener">Hugging Face</a><span class="theme-toggle" aria-hidden="true"></span></nav></div></header><main id="main"><article><header class="page-head"><div class="wrap"><p class="crumbs"><a href="/blog/">Blog</a> <span aria-hidden="true">/</span> <!-- -->5 December 2026</p><h1>A domain embedding model on 2 CPUs and 4 GB</h1><p class="lead">argot-inference is a small Rust server that runs our model on a CPU. What it costs in latency and memory, what it keeps in accuracy, and the ideas that did not help.</p><div class="post-meta"><ul class="tags" aria-label="Topics"><li>Release</li><li>Inference</li><li>Rust</li></ul><span>6<!-- --> min read · Argot Labs</span></div></div></header><div class="wrap post-grid"><aside class="side"><div class="side-box"><p class="side-title">This release</p><strong>argot-inference</strong><ul class="tags" aria-label="Facts"><li>Rust + ONNX Runtime</li><li>2 vCPU / 4 GB</li><li>Apache 2.0</li></ul><p class="inline-links"><a href="https://github.com/argot-labs/argot-inference" rel="noopener">GitHub</a><a href="https://github.com/argot-labs/argot-inference/releases/tag/v0.1.0" rel="noopener">Release notes</a></p></div><nav class="toc" aria-label="On this page"><p class="side-title">On this page</p><ul><li><a href="#results-first" aria-current="location">Results first</a></li><li><a href="#what-is-in-the-box">What is in the box</a></li><li><a href="#the-setting-that-matters-most">The setting that matters most</a></li><li><a href="#accuracy-on-a-cpu">Accuracy on a CPU</a></li><li><a href="#speed-and-memory">Speed and memory</a></li><li><a href="#search">Search</a></li><li><a href="#what-did-not-help">What did not help</a></li><li><a href="#what-is-missing">What is missing</a></li><li><a href="#run-it">Run it</a></li></ul></nav></aside><div class="prose"><div><p><a href="https://github.com/argot-labs/argot-inference" rel="noopener">argot-inference</a> is a small Rust server that turns
+text into vectors on a CPU. It runs the int8 ONNX build of
+<a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1" rel="noopener">artha-embed-indianfs-v1</a>, our retrieval
+model for Indian financial services content. The target is a machine with 2 vCPUs and 4 GB of memory:
+no GPU, no Python at run time, and no text leaving your network.</p>
+<p>How the model was built is <a href="/blog/artha-embed-indianfs-v1/">a separate post</a>.</p>
+<h2 id="results-first">Results first</h2>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>what we measured</th>
+<th>result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>recall@10, 1,490 questions over 35,110 passages</td>
+<td><strong>.697</strong> (the full-precision model: .698)</td>
+</tr>
+<tr>
+<td>encoding a short query, p50, one at a time, 2 CPUs</td>
+<td>49 ms (ARM), 54 ms (x86), best setting on each</td>
+</tr>
+<tr>
+<td>peak memory</td>
+<td>0.8 GB with one session, 1.3 GB with two</td>
+</tr>
+<tr>
+<td>encoding a 256-token passage</td>
+<td>0.5 to 0.6 s, best setting on each</td>
+</tr>
+</tbody></table></div>
+<p>The speed figures come from shared CI machines inside a container limited to 2 CPUs and 4 GB, not
+from a dedicated small VM. They time the encoding inside the process, without HTTP. Treat them as
+indicative. This is an early release.</p>
+<h2 id="what-is-in-the-box">What is in the box</h2>
+<p>ONNX Runtime does the arithmetic. Rust does the rest: tokenising, the query prompt, a pool of
+sessions, and an HTTP API shaped like OpenAI&#39;s <code>/v1/embeddings</code>. You get one binary and the ONNX
+Runtime library.</p>
+<p>The binary contains no HTTP client, so it cannot send your text, or a key, anywhere. It needs no
+keys. It stores and searches nothing: put the vectors in whatever vector database you already use.</p>
+<p>As a service it has:</p>
+<ul>
+<li>timeouts for reading a request and for answering it, and limits on size, connections and queued
+requests;</li>
+<li>a clean stop: on SIGTERM it finishes the requests it has, then exits;</li>
+<li><code>/health</code>, and <code>/metrics</code> in the Prometheus format, with no request text in it.</li>
+</ul>
+<p>When a request times out, or its caller hangs up, the texts not yet encoded are skipped, so
+abandoned work does not take CPU from the next caller.</p>
+<p>Use a recent ONNX Runtime. In early tests version 1.20 ran this model about ten times slower than
+1.32 does. We have not measured 1.20 again since.</p>
+<h2 id="the-setting-that-matters-most">The setting that matters most</h2>
+<p>Send <code>&quot;input_type&quot;: &quot;query&quot;</code> with search queries, and send passages without it.</p>
+<pre><code class="language-bash">curl -s http://127.0.0.1:8080/v1/embeddings \
+  -d &#39;{&quot;input&quot;: &quot;annual fee for a credit card&quot;, &quot;input_type&quot;: &quot;query&quot;}&#39;
+</code></pre>
+<p>The model was trained with <code>task: search result | query: </code> in front of every question and nothing in
+front of passages. On the 1,490-question benchmark:</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>what the engine or model was given</th>
+<th>recall@10</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>prompt on queries, none on passages (correct)</td>
+<td>.698 full precision, .699 int8 index</td>
+</tr>
+<tr>
+<td>no prompt on queries</td>
+<td>.630 full precision, .631 int8 index</td>
+</tr>
+<tr>
+<td><code>title: none | text: </code> on passages</td>
+<td>.679 full precision</td>
+</tr>
+</tbody></table></div>
+<p>Passages were written as <code>Page title — Section | text</code> in training and evaluation. Use the same shape.</p>
+<h2 id="accuracy-on-a-cpu">Accuracy on a CPU</h2>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>query vectors</th>
+<th>passage vectors</th>
+<th>recall@10</th>
+<th>MRR@10</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>full precision (PyTorch)</td>
+<td>full precision</td>
+<td>.698</td>
+<td>.479</td>
+</tr>
+<tr>
+<td>this engine, int8</td>
+<td>this engine, int8, native on an Apple M1 Pro</td>
+<td>.697</td>
+<td>.482</td>
+</tr>
+<tr>
+<td>this engine, int8</td>
+<td>this engine, int8, in a 2 CPU / 4 GB container on that Mac</td>
+<td>.697</td>
+<td>.481</td>
+</tr>
+<tr>
+<td>this engine, int8</td>
+<td>int8, built with Python ONNX Runtime</td>
+<td>.699</td>
+<td>.482</td>
+</tr>
+</tbody></table></div>
+<p>The container run had no swap and was not killed for memory.</p>
+<p>The benchmark&#39;s questions were written by a language model from the passages, and the set is not
+published, so you cannot reproduce recall. You can check that the engine produces the right vectors
+on your CPU: <code>argot-inference verify</code> compares them with full-precision reference vectors for 20
+made-up sentences. Cosine similarity was .9995 on average and .9992 at lowest on x86 and ARM Linux
+and on macOS.</p>
+<h2 id="speed-and-memory">Speed and memory</h2>
+<p>Shared GitHub runners with 2 vCPUs, in a 2 CPU / 4 GB container, 200 short queries per row,
+2026-12-04. &quot;Threads&quot; is how many ONNX Runtime threads work on one text; &quot;sessions&quot; is how many texts
+are encoded at once.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>CPU</th>
+<th>threads x sessions</th>
+<th>p50 / p90</th>
+<th>requests/s</th>
+<th>256-token passage</th>
+<th>peak memory</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ARM Neoverse N2, two cores</td>
+<td>2 x 1</td>
+<td>49 / 56 ms</td>
+<td>22</td>
+<td>501 ms</td>
+<td>823 MB</td>
+</tr>
+<tr>
+<td>ARM Neoverse N2</td>
+<td>1 x 2</td>
+<td>74 / 91 ms</td>
+<td>27</td>
+<td>907 ms</td>
+<td>1275 MB</td>
+</tr>
+<tr>
+<td>x86 AMD EPYC 9V74, one core with two hyperthreads</td>
+<td>2 x 1</td>
+<td>58 / 67 ms</td>
+<td>19</td>
+<td>635 ms</td>
+<td>824 MB</td>
+</tr>
+<tr>
+<td>x86 AMD EPYC 9V74</td>
+<td>1 x 2</td>
+<td>54 / 64 ms</td>
+<td>24</td>
+<td>632 ms</td>
+<td>1276 MB</td>
+</tr>
+</tbody></table></div>
+<p><strong>&quot;2 vCPU&quot; is not the same machine everywhere.</strong> On the ARM runner the two vCPUs are two cores, and a
+second thread takes a request from 74 to 49 ms. On the x86 runner they are one core with two
+hyperthreads, and the second thread does nothing for a request. There, one thread and two sessions is
+as fast per request and serves about a quarter more. Check with <code>lscpu</code> (&quot;Thread(s) per core&quot;) before
+choosing.</p>
+<p><strong>Indexing is the slow part.</strong> At half a second or more per long passage, two CPUs handle about two
+long passages a second. Build a large index on a bigger machine and keep the small one for queries and
+updates.</p>
+<h2 id="search">Search</h2>
+<p>The repository includes a <a href="https://github.com/unum-cloud/USearch" rel="noopener">USearch</a> example. One thing it
+taught us: USearch&#39;s default search width is too narrow for this model.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>search over 35,110 int8-model vectors stored as <code>F32</code></th>
+<th>recall@10</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>exact scan</td>
+<td>.699</td>
+</tr>
+<tr>
+<td>approximate, width 64 (USearch default)</td>
+<td>.687</td>
+</tr>
+<tr>
+<td>approximate, width 128</td>
+<td>.692</td>
+</tr>
+<tr>
+<td>approximate, width 256 (used in the example)</td>
+<td>.696</td>
+</tr>
+</tbody></table></div>
+<p>Measured with USearch 2.26.6 through its Python package, with the same index settings as the example.</p>
+<h2 id="what-did-not-help">What did not help</h2>
+<p>Tried on an Apple M1 Pro before and while writing the engine.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>idea</th>
+<th>outcome</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Padded batches</td>
+<td>vectors changed slightly, and two threads gained nothing</td>
+</tr>
+<tr>
+<td>All 10 cores</td>
+<td>slower than 6 on a busy machine</td>
+</tr>
+<tr>
+<td>Turning off idle spinning</td>
+<td>one request got slower (20 to 28 ms), though it used less CPU</td>
+</tr>
+<tr>
+<td>Fusing the spelled-out normalisation layers</td>
+<td>about 2 % faster, and the vectors shifted</td>
+</tr>
+<tr>
+<td>Z-order (UB-tree) vector search</td>
+<td>looking at 20 % of the rows found only 64 % of the true neighbours</td>
+</tr>
+</tbody></table></div>
+<p>What did help: int8 weights are 1.5 to 1.6 times faster than full precision on CPU.</p>
+<h2 id="what-is-missing">What is missing</h2>
+<ul>
+<li>No numbers yet from a dedicated small VM, or from an x86 CPU without VNNI.</li>
+<li>No authentication and no per-caller rate limit. It listens on localhost; put a proxy that does both
+in front of it.</li>
+<li>No release binaries yet.</li>
+<li>The container&#39;s default (2 threads, 1 session) suits two real cores, not a hyperthreaded x86 vCPU.</li>
+</ul>
+<h2 id="run-it">Run it</h2>
+<p>The code is Apache-2.0 at
+<a href="https://github.com/argot-labs/argot-inference" rel="noopener">github.com/argot-labs/argot-inference</a>.</p>
+<pre><code class="language-bash">git clone https://github.com/argot-labs/argot-inference &amp;&amp; cd argot-inference
+scripts/fetch_model.sh          # public download, about 410 MB, checksums pinned
+docker compose up --build
+</code></pre>
+<p>The model: <a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1" rel="noopener">full precision</a> ·
+<a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1-onnx" rel="noopener">ONNX int8</a>, which the engine uses.</p>
+</div><nav class="pager" aria-label="More posts"><a href="/blog/artha-embed-indianfs-v1/"><span>Newer</span>What a one-epoch fine-tune on a laptop buys</a></nav></div></div></article></main><footer class="site-footer"><div class="wrap foot"><div><a class="wordmark" href="/"><svg class="bulb  wordmark-bulb" viewBox="0 0 200 224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><defs><radialGradient id="glow-mark" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe8be" stop-opacity="0.95"></stop><stop offset="35%" stop-color="#ffbe5c" stop-opacity="0.4"></stop><stop offset="100%" stop-color="#ffbe5c" stop-opacity="0"></stop></radialGradient></defs><circle class="bulb-glow" cx="100" cy="108" r="76" fill="url(#glow-mark)"></circle><g stroke="currentColor" stroke-width="8"><path class="bulb-line bulb-glass" pathLength="1" d="M 55.67 136.74 A 72 72 0 1 1 144.33 136.74"></path><path class="bulb-line bulb-neck" pathLength="1" d="M 55.67 136.74 L 78 188 M 144.33 136.74 L 122 188"></path><path class="bulb-line bulb-base" pathLength="1" d="M 73 188 H 127 M 77 201 H 123 M 82 214 H 118"></path></g><path class="bulb-line bulb-filament" pathLength="1" d="M 87 128 V 100 L 100 114 L 113 100 V 128" stroke-width="9"></path></svg><span>argot <em>labs</em></span></a><p>Local, domain-specific models, engineered to run fast.</p></div><div><p class="side-title">Releases</p><ul><li><a href="/blog/argot-inference/">argot-inference</a></li><li><a href="/blog/artha-embed-indianfs-v1/">artha-embed-indianfs-v1</a></li></ul></div><div><p class="side-title">Read</p><ul><li><a href="/blog/">Blog (2)</a></li><li><a href="/about/">About</a></li><li><a href="/feed.xml">Feed</a></li></ul></div><div><p class="side-title">Elsewhere</p><ul><li><a href="https://github.com/argot-labs">GitHub</a></li><li><a href="https://huggingface.co/argot-labs">Hugging Face</a></li></ul></div><p class="fine">© 2026 Argot Labs. This site sets no cookies and loads nothing from other servers.</p></div></footer></div>
+  </body>
+</html>

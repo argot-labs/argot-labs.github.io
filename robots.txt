@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://argot-labs.github.io/sitemap.xml

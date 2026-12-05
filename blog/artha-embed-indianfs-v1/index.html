@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>What a one-epoch fine-tune on a laptop buys — Argot Labs</title>
+    <meta name="description" content="Our first domain model, artha-embed-indianfs-v1, lifts recall@10 from .583 to .698 on Indian financial services retrieval. How it was built, and where the numbers stop." />
+    <link rel="canonical" href="https://argot-labs.github.io/blog/artha-embed-indianfs-v1/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="What a one-epoch fine-tune on a laptop buys — Argot Labs" />
+    <meta property="og:description" content="Our first domain model, artha-embed-indianfs-v1, lifts recall@10 from .583 to .698 on Indian financial services retrieval. How it was built, and where the numbers stop." />
+    <meta property="og:url" content="https://argot-labs.github.io/blog/artha-embed-indianfs-v1/" />
+    <meta property="og:image" content="https://argot-labs.github.io/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate" type="application/atom+xml" href="/feed.xml" title="Argot Labs" />
+    <meta name="theme-color" content="#05070a" />
+    <script>
+      // before the first paint, so a reader who chose the light theme does not see a dark flash
+      try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}
+    </script>
+    <script type="module" crossorigin src="/assets/index-D1SfxbU_.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CjGkkAJq.css">
+  </head>
+  <body>
+    <div id="root"><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap header-row"><a class="wordmark" href="/"><svg class="bulb  wordmark-bulb" viewBox="0 0 200 224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><defs><radialGradient id="glow-mark" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe8be" stop-opacity="0.95"></stop><stop offset="35%" stop-color="#ffbe5c" stop-opacity="0.4"></stop><stop offset="100%" stop-color="#ffbe5c" stop-opacity="0"></stop></radialGradient></defs><circle class="bulb-glow" cx="100" cy="108" r="76" fill="url(#glow-mark)"></circle><g stroke="currentColor" stroke-width="8"><path class="bulb-line bulb-glass" pathLength="1" d="M 55.67 136.74 A 72 72 0 1 1 144.33 136.74"></path><path class="bulb-line bulb-neck" pathLength="1" d="M 55.67 136.74 L 78 188 M 144.33 136.74 L 122 188"></path><path class="bulb-line bulb-base" pathLength="1" d="M 73 188 H 127 M 77 201 H 123 M 82 214 H 118"></path></g><path class="bulb-line bulb-filament" pathLength="1" d="M 87 128 V 100 L 100 114 L 113 100 V 128" stroke-width="9"></path></svg><span>argot <em>labs</em></span></a><nav aria-label="Main"><a href="/releases/">Releases</a><a href="/blog/" aria-current="page">Blog</a><a href="/about/">About</a><a class="nav-out" href="https://github.com/argot-labs" rel="noopener">GitHub</a><a class="nav-out" href="https://huggingface.co/argot-labs" rel="noopener">Hugging Face</a><span class="theme-toggle" aria-hidden="true"></span></nav></div></header><main id="main"><article><header class="page-head"><div class="wrap"><p class="crumbs"><a href="/blog/">Blog</a> <span aria-hidden="true">/</span> <!-- -->5 December 2026</p><h1>What a one-epoch fine-tune on a laptop buys</h1><p class="lead">Our first domain model, artha-embed-indianfs-v1, lifts recall@10 from .583 to .698 on Indian financial services retrieval. How it was built, and where the numbers stop.</p><div class="post-meta"><ul class="tags" aria-label="Topics"><li>Release</li><li>Embeddings</li></ul><span>9<!-- --> min read · Argot Labs</span></div></div></header><div class="wrap post-grid"><aside class="side"><div class="side-box"><p class="side-title">This release</p><strong>artha-embed-indianfs-v1</strong><ul class="tags" aria-label="Facts"><li>271 M parameters</li><li>768 dimensions</li><li>Apache 2.0</li></ul><p class="inline-links"><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1" rel="noopener">Hugging Face</a><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1-onnx" rel="noopener">ONNX</a><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1-gguf" rel="noopener">GGUF</a><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1-mlx" rel="noopener">MLX</a></p></div><nav class="toc" aria-label="On this page"><p class="side-title">On this page</p><ul><li><a href="#read-the-numbers-with-these" aria-current="location">Read the numbers with these</a></li><li><a href="#the-data">The data</a></li><li><a href="#training">Training</a></li><li><a href="#dropping-the-other-towers">Dropping the other towers</a></li><li><a href="#results">Results</a></li><li><a href="#training-and-benchmark-overlap">Training and benchmark overlap</a></li><li><a href="#the-prompt-matters">The prompt matters</a></li><li><a href="#smaller-vectors">Smaller vectors</a></li><li><a href="#compressed-builds">Compressed builds</a></li><li><a href="#limits">Limits</a></li></ul></nav></aside><div class="prose"><div><p><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1" rel="noopener">artha-embed-indianfs-v1</a> is our first
+domain model: a 271 M parameter text embedding model for retrieval over Indian financial services
+content. It is the text encoder of
+<a href="https://huggingface.co/google/embeddinggemma-2" rel="noopener">EmbeddingGemma-2</a>, fine-tuned for one epoch, about
+50 minutes, on one Apple M1 Pro.</p>
+<p>On our benchmark it reaches <strong>.698 recall@10</strong>, against <strong>.583</strong> for the model it started from. Over
+all questions that is level with Google&#39;s hosted <code>gemini-embedding-2</code> (.695), at 768 dimensions
+instead of 3072.</p>
+</div><figure class="chart"><figcaption><strong>Recall@10, all questions</strong><span>1,490 questions over 35,110 passages. Higher is better.</span></figcaption><ul class="bars"><li tabindex="0" aria-label="EmbeddingGemma-2 (base): .583"><span class="bar-label">EmbeddingGemma-2 (base)</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:58.3%"></span></span><span class="bar-value">.583</span><span class="tip" role="presentation"><b>.583</b> <!-- -->768 dimensions</span></li><li tabindex="0" aria-label="text-embedding-3-small: .566"><span class="bar-label">text-embedding-3-small</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:56.599999999999994%"></span></span><span class="bar-value">.566</span><span class="tip" role="presentation"><b>.566</b> <!-- -->OpenAI, 1536 dimensions</span></li><li tabindex="0" aria-label="gemini-embedding-2, 3072: .695"><span class="bar-label">gemini-embedding-2, 3072</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:69.5%"></span></span><span class="bar-value">.695</span><span class="tip" role="presentation"><b>.695</b> <!-- -->Google, 3072 dimensions</span></li><li tabindex="0" aria-label="gemini-embedding-2, 768: .691"><span class="bar-label">gemini-embedding-2, 768</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:69.1%"></span></span><span class="bar-value">.691</span><span class="tip" role="presentation"><b>.691</b> <!-- -->Google, 768 dimensions</span></li><li class="ours" tabindex="0" aria-label="artha-embed-indianfs-v1: .698"><span class="bar-label">artha-embed-indianfs-v1</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:69.8%"></span></span><span class="bar-value">.698</span><span class="tip" role="presentation"><b>.698</b> <!-- -->Argot Labs, 768 dimensions</span></li></ul><div class="axis" aria-hidden="true"><span></span><span class="axis-scale"><i style="left:0%">0</i><i style="left:25%">0.25</i><i style="left:50%">0.5</i><i style="left:75%">0.75</i><i style="left:100%">1</i></span><span></span></div></figure><div><p>The tie is an average of two different results:</p>
+</div><div class="chart-pair"><figure class="chart"><figcaption><strong>English</strong><span>Recall@10, 1,223 questions</span></figcaption><ul class="bars"><li tabindex="0" aria-label="EmbeddingGemma-2 (base): .581"><span class="bar-label">EmbeddingGemma-2 (base)</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:58.099999999999994%"></span></span><span class="bar-value">.581</span><span class="tip" role="presentation"><b>.581</b> <!-- -->768 dimensions</span></li><li tabindex="0" aria-label="text-embedding-3-small: .575"><span class="bar-label">text-embedding-3-small</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:57.49999999999999%"></span></span><span class="bar-value">.575</span><span class="tip" role="presentation"><b>.575</b> <!-- -->OpenAI, 1536 dimensions</span></li><li tabindex="0" aria-label="gemini-embedding-2, 3072: .674"><span class="bar-label">gemini-embedding-2, 3072</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:67.4%"></span></span><span class="bar-value">.674</span><span class="tip" role="presentation"><b>.674</b> <!-- -->Google, 3072 dimensions</span></li><li class="ours" tabindex="0" aria-label="artha-embed-indianfs-v1: .663"><span class="bar-label">artha-embed-indianfs-v1</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:66.3%"></span></span><span class="bar-value">.663</span><span class="tip" role="presentation"><b>.663</b> <!-- -->Argot Labs, 768 dimensions</span></li></ul><div class="axis" aria-hidden="true"><span></span><span class="axis-scale"><i style="left:0%">0</i><i style="left:25%">0.25</i><i style="left:50%">0.5</i><i style="left:75%">0.75</i><i style="left:100%">1</i></span><span></span></div></figure><figure class="chart"><figcaption><strong>Hindi</strong><span>Recall@10, 267 questions from 39 passages</span></figcaption><ul class="bars"><li tabindex="0" aria-label="EmbeddingGemma-2 (base): .596"><span class="bar-label">EmbeddingGemma-2 (base)</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:59.599999999999994%"></span></span><span class="bar-value">.596</span><span class="tip" role="presentation"><b>.596</b> <!-- -->768 dimensions</span></li><li tabindex="0" aria-label="text-embedding-3-small: .528"><span class="bar-label">text-embedding-3-small</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:52.800000000000004%"></span></span><span class="bar-value">.528</span><span class="tip" role="presentation"><b>.528</b> <!-- -->OpenAI, 1536 dimensions</span></li><li tabindex="0" aria-label="gemini-embedding-2, 3072: .790"><span class="bar-label">gemini-embedding-2, 3072</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:79%"></span></span><span class="bar-value">.790</span><span class="tip" role="presentation"><b>.790</b> <!-- -->Google, 3072 dimensions</span></li><li class="ours" tabindex="0" aria-label="artha-embed-indianfs-v1: .858"><span class="bar-label">artha-embed-indianfs-v1</span><span class="bar-track"><i class="grid" style="left:0%"></i><i class="grid" style="left:25%"></i><i class="grid" style="left:50%"></i><i class="grid" style="left:75%"></i><i class="grid" style="left:100%"></i><span class="bar" style="width:85.8%"></span></span><span class="bar-value">.858</span><span class="tip" role="presentation"><b>.858</b> <!-- -->Argot Labs, 768 dimensions</span></li></ul><div class="axis" aria-hidden="true"><span></span><span class="axis-scale"><i style="left:0%">0</i><i style="left:25%">0.25</i><i style="left:50%">0.5</i><i style="left:75%">0.75</i><i style="left:100%">1</i></span><span></span></div></figure></div><div><div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>model</th>
+<th>English (1,223)</th>
+<th>Hindi (267)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EmbeddingGemma-2 (base)</td>
+<td>.581</td>
+<td>.596</td>
+</tr>
+<tr>
+<td><code>text-embedding-3-small</code></td>
+<td>.575</td>
+<td>.528</td>
+</tr>
+<tr>
+<td><code>gemini-embedding-2</code>, 3072</td>
+<td>.674</td>
+<td>.790</td>
+</tr>
+<tr>
+<td><code>gemini-embedding-2</code>, 768</td>
+<td>.669</td>
+<td>.790</td>
+</tr>
+<tr>
+<td><strong>this model</strong></td>
+<td>.663</td>
+<td>.858</td>
+</tr>
+</tbody></table></div>
+<p>On English it is about a point behind the hosted model, which is within noise. On Hindi it is about
+7 points ahead, but the interval only just clears zero and the Hindi questions come from just 39
+passages; see <a href="#english-and-hindi">the intervals</a>.</p>
+<h2 id="read-the-numbers-with-these">Read the numbers with these</h2>
+<ol>
+<li>The questions, in training and in the benchmark, were written by a language model, not by users.</li>
+<li>All the passages come from one financial services provider&#39;s public websites, not named.</li>
+<li>The 1,490 benchmark questions come from only 222 passages, reworded several ways.</li>
+<li>The benchmark is not published.</li>
+<li>178 benchmark questions (12 %) also occur in the training data. Removing them does not change the
+conclusions; see <a href="#training-and-benchmark-overlap">the overlap</a>.</li>
+</ol>
+<h2 id="the-data">The data</h2>
+<p><strong>Passages.</strong> The search corpus has 35,110 passages from one financial services provider&#39;s public
+websites. 22 % of passages are in Hindi, the rest in English. Median length is 130 tokens; 18 % are
+longer than the 256 tokens the model reads.</p>
+<p><strong>Questions.</strong> A language model read one passage at a time and wrote customer questions about it,
+copying the answer. A question was kept only if that answer really appeared in the passage. Some
+questions were written from two passages. Questions were then reworded as short keyword queries,
+abbreviations, typos and long rambling questions.</p>
+<p><strong>Pairs.</strong> 8,916 question–passage pairs, covering 2,880 passages: 8,471 for training and 445 held out
+to watch the loss. Only 2.8 % of the pairs have a Hindi question.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>wording</th>
+<th>pairs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>full sentence</td>
+<td>4,714</td>
+</tr>
+<tr>
+<td>long</td>
+<td>1,342</td>
+</tr>
+<tr>
+<td>typo</td>
+<td>1,213</td>
+</tr>
+<tr>
+<td>short</td>
+<td>1,122</td>
+</tr>
+<tr>
+<td>abbreviation</td>
+<td>379</td>
+</tr>
+<tr>
+<td>two passages</td>
+<td>121</td>
+</tr>
+<tr>
+<td>other</td>
+<td>25</td>
+</tr>
+</tbody></table></div>
+<p><strong>Split.</strong> Every page holding a benchmark answer was held out of training. None of the passages, or
+pages, that the benchmark scores was trained on.</p>
+<p><strong>Benchmark.</strong> 1,490 questions written from 222 passages: the original, then short, typo, long and
+(English only) abbreviated rewordings. 267 questions are in Hindi. The shortening step did not change
+Hindi text, so the 50 Hindi &quot;short&quot; questions are copies of the full question.</p>
+<h2 id="training">Training</h2>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>setting</th>
+<th>value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>start</td>
+<td><code>google/embeddinggemma-2</code>, text inputs only</td>
+</tr>
+<tr>
+<td>loss</td>
+<td><code>MultipleNegativesRankingLoss</code>: a question&#39;s own passage is the positive, the other passages in its batch are the negatives</td>
+</tr>
+<tr>
+<td>batching</td>
+<td>8 pairs, no duplicates in a batch</td>
+</tr>
+<tr>
+<td>steps</td>
+<td>1,059 (one epoch)</td>
+</tr>
+<tr>
+<td>learning rate</td>
+<td>2e-5, warmup over the first 10 %</td>
+</tr>
+<tr>
+<td>length</td>
+<td>256 tokens</td>
+</tr>
+<tr>
+<td>precision and device</td>
+<td>fp32, PyTorch on MPS, Apple M1 Pro with 32 GB</td>
+</tr>
+<tr>
+<td>time</td>
+<td>3,015 s</td>
+</tr>
+<tr>
+<td>final loss</td>
+<td>0.172 training, 0.182 held-out</td>
+</tr>
+</tbody></table></div>
+<p>Questions carried the prompt <code>task: search result | query: </code>. Passages were written as
+<code>page title — section | text</code>, with no prompt.</p>
+<p>It is a plain recipe. There were no mined hard negatives and no Matryoshka loss.</p>
+<h2 id="dropping-the-other-towers">Dropping the other towers</h2>
+<p>The base model also reads images and audio: 744.4 M parameters. Retrieval over text needs none of
+that, so we copied out the text encoder: <strong>271.0 M parameters</strong>, 1.12 GB instead of 1.52 GB. On 500
+passages and 100 queries the cosine similarity to the untrimmed model was at least 0.99999987, and
+every query returned the same ten passages.</p>
+<h2 id="results">Results</h2>
+<p>1,490 questions over 35,110 passages, exact cosine search. A question counts as found only if the
+passage it was written from is in the top k; for a two-passage question, either one. The same answer
+on a different page counts as a miss, which understates every model here.</p>
+<p>Each model got the prompts meant for it: ours the query prompt; the base model (an 8-bit GGUF build)
+and <code>gemini-embedding-2</code> a query prompt and a <code>title: … | text: …</code> passage prompt;
+<code>text-embedding-3-small</code> raw text, which scored better for it than adding prompts. The hosted models
+were run in late November and early December 2026.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>model</th>
+<th>dims</th>
+<th>r@1</th>
+<th>r@5</th>
+<th>r@10</th>
+<th>r@30</th>
+<th>MRR@10</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EmbeddingGemma-2 (base)</td>
+<td>768</td>
+<td>.243</td>
+<td>.493</td>
+<td>.583</td>
+<td>.697</td>
+<td>.346</td>
+</tr>
+<tr>
+<td>OpenAI <code>text-embedding-3-small</code></td>
+<td>1536</td>
+<td>.298</td>
+<td>.486</td>
+<td>.566</td>
+<td>.692</td>
+<td>.379</td>
+</tr>
+<tr>
+<td>Google <code>gemini-embedding-2</code></td>
+<td>3072</td>
+<td>.370</td>
+<td>.617</td>
+<td>.695</td>
+<td>.805</td>
+<td>.475</td>
+</tr>
+<tr>
+<td>Google <code>gemini-embedding-2</code></td>
+<td>768</td>
+<td>.363</td>
+<td>.617</td>
+<td>.691</td>
+<td>.802</td>
+<td>.467</td>
+</tr>
+<tr>
+<td><strong>artha-embed-indianfs-v1</strong></td>
+<td>768</td>
+<td>.377</td>
+<td>.619</td>
+<td>.698</td>
+<td>.797</td>
+<td>.479</td>
+</tr>
+</tbody></table></div>
+<p>Differences in recall@10, with 95 % intervals. Rewordings of one question are not independent, so the
+paired bootstrap resamples the 222 source passages, not the 1,490 questions.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>this model minus</th>
+<th>points</th>
+<th>interval</th>
+<th>reading</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>base model</td>
+<td>+11.5</td>
+<td>+7.9 to +15.1</td>
+<td>a real gain</td>
+</tr>
+<tr>
+<td><code>text-embedding-3-small</code></td>
+<td>+13.2</td>
+<td>+9.3 to +17.0</td>
+<td>a real gain</td>
+</tr>
+<tr>
+<td><code>gemini-embedding-2</code>, 3072</td>
+<td>+0.3</td>
+<td>−3.3 to +3.9</td>
+<td>a tie</td>
+</tr>
+<tr>
+<td><code>gemini-embedding-2</code>, 768</td>
+<td>+0.7</td>
+<td>−2.9 to +4.2</td>
+<td>a tie</td>
+</tr>
+</tbody></table></div>
+<p>So overall the fine-tune does not beat the large hosted model. It matches it on this data with a
+quarter of the index (108 MB against 431 MB for 35,110 passages), on hardware you own. The hosted
+model finds slightly more at depth (r@30) and reads far longer inputs.</p>
+<h3 id="english-and-hindi">English and Hindi</h3>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>this model minus</th>
+<th>English</th>
+<th>Hindi</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>base model</td>
+<td>+8.3 (+4.7 to +11.8)</td>
+<td>+26.2 (+16.3 to +36.8)</td>
+</tr>
+<tr>
+<td><code>gemini-embedding-2</code>, 3072</td>
+<td>−1.1 (−5.2 to +3.0)</td>
+<td>+6.7 (+0.4 to +13.9)</td>
+</tr>
+</tbody></table></div>
+<p>Points of recall@10, with 95 % intervals. Hindi is where the fine-tune gained most, although few
+training pairs were Hindi. We do not know why. Leaving out the 50 copied questions, Hindi is .853
+against .793 for the hosted model, and all questions together are .692 against .692.</p>
+<h3 id="english-by-kind-of-question">English, by kind of question</h3>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>model</th>
+<th>full sentence (261)</th>
+<th>short (283)</th>
+<th>abbreviation (87)</th>
+<th>typo (261)</th>
+<th>long (266)</th>
+<th>two passages (65)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EmbeddingGemma-2 (base)</td>
+<td>.709</td>
+<td>.258</td>
+<td>.621</td>
+<td>.625</td>
+<td>.647</td>
+<td>.969</td>
+</tr>
+<tr>
+<td><code>text-embedding-3-small</code></td>
+<td>.724</td>
+<td>.247</td>
+<td>.586</td>
+<td>.694</td>
+<td>.602</td>
+<td>.800</td>
+</tr>
+<tr>
+<td><code>gemini-embedding-2</code>, 3072</td>
+<td>.778</td>
+<td>.322</td>
+<td>.736</td>
+<td>.785</td>
+<td>.744</td>
+<td>.969</td>
+</tr>
+<tr>
+<td><code>gemini-embedding-2</code>, 768</td>
+<td>.785</td>
+<td>.304</td>
+<td>.736</td>
+<td>.770</td>
+<td>.748</td>
+<td>.969</td>
+</tr>
+<tr>
+<td><strong>this model</strong></td>
+<td>.762</td>
+<td>.360</td>
+<td>.724</td>
+<td>.697</td>
+<td>.759</td>
+<td>.969</td>
+</tr>
+</tbody></table></div>
+<p>Short keyword queries are hard for every model. On English the hosted model is clearly better with
+typos; this model is ahead on short and long questions. These groups are small, so differences of a
+few points inside one column may be noise.</p>
+<p>In Hindi, this model against the hosted one (3072): full sentence .865 and .797, typo .811 and .770,
+long .884 and .812. There are no real short or abbreviated Hindi questions.</p>
+<h2 id="training-and-benchmark-overlap">Training and benchmark overlap</h2>
+<p>We held pages out of training, not question strings. Checking afterwards, 178 of the 1,490 benchmark
+questions occur word for word in the training pairs. Each was paired there with a passage on another
+page that also contains the answer, never with the passage the benchmark scores.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>recall@10</th>
+<th>all 1,490</th>
+<th>without the 178 (1,312)</th>
+<th>only the 178</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EmbeddingGemma-2 (base)</td>
+<td>.583</td>
+<td>.611</td>
+<td>.382</td>
+</tr>
+<tr>
+<td><code>gemini-embedding-2</code>, 3072</td>
+<td>.695</td>
+<td>.729</td>
+<td>.444</td>
+</tr>
+<tr>
+<td><strong>this model</strong></td>
+<td>.698</td>
+<td>.727</td>
+<td>.483</td>
+</tr>
+</tbody></table></div>
+<p>These questions are harder for every model, including ones that never saw our training data. Without
+them the gain over the base model is +11.7 points (interval +7.7 to +15.8), and the difference to
+<code>gemini-embedding-2</code> is −0.15 points (−3.9 to +3.7). The conclusions stand. The next version should
+exclude question strings as well as pages, and check that each rewording differs from its original.</p>
+<h2 id="the-prompt-matters">The prompt matters</h2>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>given to the model</th>
+<th>recall@10</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>query prompt, passages as they are</td>
+<td><strong>.698</strong></td>
+</tr>
+<tr>
+<td>no query prompt</td>
+<td>.630</td>
+</tr>
+<tr>
+<td>query prompt, plus <code>title: none | text: </code> on passages</td>
+<td>.679</td>
+</tr>
+</tbody></table></div>
+<p>Put <code>task: search result | query: </code> on queries and nothing on passages. With sentence-transformers,
+that is <code>model.encode(question, prompt_name=&quot;query&quot;)</code>. Until 2026-12-04 the published configuration
+also set a passage prompt, so <code>encode_document()</code> applied it. If you built an index that way, encode
+it again.</p>
+<h2 id="smaller-vectors">Smaller vectors</h2>
+<p>The base model was trained so that the first part of a vector works on its own (Matryoshka). We did
+not add that loss in the fine-tune, so we measured what survives (fp16 build, truncate and
+re-normalise):</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>dimensions</th>
+<th>recall@10</th>
+<th>index for 35,110 passages</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>768</td>
+<td>.698</td>
+<td>108 MB</td>
+</tr>
+<tr>
+<td>512</td>
+<td>.686</td>
+<td>72 MB</td>
+</tr>
+<tr>
+<td>256</td>
+<td>.658</td>
+<td>36 MB</td>
+</tr>
+<tr>
+<td>128</td>
+<td>.603</td>
+<td>18 MB</td>
+</tr>
+</tbody></table></div>
+<h2 id="compressed-builds">Compressed builds</h2>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>build</th>
+<th>weights file</th>
+<th>recall@10</th>
+<th>mean cosine to full precision</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1" rel="noopener">full precision</a></td>
+<td>1.12 GB</td>
+<td>.698</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1-onnx" rel="noopener">ONNX, int8 weights</a></td>
+<td>408 MB</td>
+<td>.697</td>
+<td>.9993</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1-gguf" rel="noopener">GGUF Q8_0</a></td>
+<td>310 MB</td>
+<td>.697</td>
+<td>.9996</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/argot-labs/artha-embed-indianfs-v1-mlx" rel="noopener">MLX 8-bit</a></td>
+<td>288 MB</td>
+<td>.696</td>
+<td>.9998</td>
+</tr>
+</tbody></table></div>
+<p>What we rejected:</p>
+<ul>
+<li><strong>int8 that also quantises activations:</strong> cosine to full precision 0.947 at best. Quantise the
+weights only for this model family.</li>
+<li><strong>4-bit:</strong> cosine 0.976 (GGUF Q4_K_M) and 0.85 (MLX), with many nearest neighbours changing.</li>
+</ul>
+<p>To run the ONNX build on a small CPU machine, see
+<a href="/blog/argot-inference/">the engine post</a>.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Synthetic questions. Real search logs are messier; expect short and mistyped queries to suffer first.</li>
+<li>One source. We have not measured how well it carries to other financial services providers, or to
+areas such as insurance and capital markets.</li>
+<li>256 tokens. Longer passages are cut off.</li>
+<li>Only English and Hindi were looked at. Hindi rests on 39 passages and has no real short queries.</li>
+<li>One scored passage per question (two for the two-passage ones). This measures finding a passage, not
+whether a set of passages is enough to answer.</li>
+<li>The benchmark is closed, so these scores cannot be reproduced outside Argot Labs.</li>
+</ul>
+<p>Licence: Apache 2.0, a derivative of <code>google/embeddinggemma-2</code>.</p>
+</div><nav class="pager" aria-label="More posts"><a href="/blog/argot-inference/"><span>Older</span>A domain embedding model on 2 CPUs and 4 GB</a></nav></div></div></article></main><footer class="site-footer"><div class="wrap foot"><div><a class="wordmark" href="/"><svg class="bulb  wordmark-bulb" viewBox="0 0 200 224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><defs><radialGradient id="glow-mark" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe8be" stop-opacity="0.95"></stop><stop offset="35%" stop-color="#ffbe5c" stop-opacity="0.4"></stop><stop offset="100%" stop-color="#ffbe5c" stop-opacity="0"></stop></radialGradient></defs><circle class="bulb-glow" cx="100" cy="108" r="76" fill="url(#glow-mark)"></circle><g stroke="currentColor" stroke-width="8"><path class="bulb-line bulb-glass" pathLength="1" d="M 55.67 136.74 A 72 72 0 1 1 144.33 136.74"></path><path class="bulb-line bulb-neck" pathLength="1" d="M 55.67 136.74 L 78 188 M 144.33 136.74 L 122 188"></path><path class="bulb-line bulb-base" pathLength="1" d="M 73 188 H 127 M 77 201 H 123 M 82 214 H 118"></path></g><path class="bulb-line bulb-filament" pathLength="1" d="M 87 128 V 100 L 100 114 L 113 100 V 128" stroke-width="9"></path></svg><span>argot <em>labs</em></span></a><p>Local, domain-specific models, engineered to run fast.</p></div><div><p class="side-title">Releases</p><ul><li><a href="/blog/argot-inference/">argot-inference</a></li><li><a href="/blog/artha-embed-indianfs-v1/">artha-embed-indianfs-v1</a></li></ul></div><div><p class="side-title">Read</p><ul><li><a href="/blog/">Blog (2)</a></li><li><a href="/about/">About</a></li><li><a href="/feed.xml">Feed</a></li></ul></div><div><p class="side-title">Elsewhere</p><ul><li><a href="https://github.com/argot-labs">GitHub</a></li><li><a href="https://huggingface.co/argot-labs">Hugging Face</a></li></ul></div><p class="fine">© 2026 Argot Labs. This site sets no cookies and loads nothing from other servers.</p></div></footer></div>
+  </body>
+</html>

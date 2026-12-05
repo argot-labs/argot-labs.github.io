@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Argot Labs</title>
+  <id>https://argot-labs.github.io/</id>
+  <link href="https://argot-labs.github.io/feed.xml" rel="self"/>
+  <updated>2026-12-05T00:00:00Z</updated>
+  <author><name>Argot Labs</name></author>
+  <entry>
+    <title>What a one-epoch fine-tune on a laptop buys</title>
+    <id>https://argot-labs.github.io/blog/artha-embed-indianfs-v1/</id>
+    <link href="https://argot-labs.github.io/blog/artha-embed-indianfs-v1/"/>
+    <updated>2026-12-05T00:00:00Z</updated>
+    <summary>Our first domain model, artha-embed-indianfs-v1, lifts recall@10 from .583 to .698 on Indian financial services retrieval. How it was built, and where the numbers stop.</summary>
+  </entry>
+  <entry>
+    <title>A domain embedding model on 2 CPUs and 4 GB</title>
+    <id>https://argot-labs.github.io/blog/argot-inference/</id>
+    <link href="https://argot-labs.github.io/blog/argot-inference/"/>
+    <updated>2026-12-05T00:00:00Z</updated>
+    <summary>argot-inference is a small Rust server that runs our model on a CPU. What it costs in latency and memory, what it keeps in accuracy, and the ideas that did not help.</summary>
+  </entry>
+</feed>
