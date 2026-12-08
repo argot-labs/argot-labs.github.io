@@ -3,8 +3,15 @@
   <title>Argot Labs</title>
   <id>https://argot-labs.github.io/</id>
   <link href="https://argot-labs.github.io/feed.xml" rel="self"/>
-  <updated>2026-12-05T00:00:00Z</updated>
+  <updated>2026-12-08T00:00:00Z</updated>
   <author><name>Argot Labs</name></author>
+  <entry>
+    <title>Hybrid search lifts both embedding models we tested by about 7 points</title>
+    <id>https://argot-labs.github.io/blog/hybrid-search/</id>
+    <link href="https://argot-labs.github.io/blog/hybrid-search/"/>
+    <updated>2026-12-08T00:00:00Z</updated>
+    <summary>Adding a keyword search to the vector search raised recall@10 from .697 to .767 for our model and from .695 to .770 for gemini-embedding-2. How the mix works, what it costs, and a tool in argot-inference to measure it on your own data.</summary>
+  </entry>
   <entry>
     <title>What a one-epoch fine-tune on a laptop buys</title>
     <id>https://argot-labs.github.io/blog/artha-embed-indianfs-v1/</id>

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hybrid search lifts both embedding models we tested by about 7 points — Argot Labs</title>
+    <meta name="description" content="Adding a keyword search to the vector search raised recall@10 from .697 to .767 for our model and from .695 to .770 for gemini-embedding-2. How the mix works, what it costs, and a tool in argot-inference to measure it on your own data." />
+    <link rel="canonical" href="https://argot-labs.github.io/blog/hybrid-search/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Hybrid search lifts both embedding models we tested by about 7 points — Argot Labs" />
+    <meta property="og:description" content="Adding a keyword search to the vector search raised recall@10 from .697 to .767 for our model and from .695 to .770 for gemini-embedding-2. How the mix works, what it costs, and a tool in argot-inference to measure it on your own data." />
+    <meta property="og:url" content="https://argot-labs.github.io/blog/hybrid-search/" />
+    <meta property="og:image" content="https://argot-labs.github.io/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate" type="application/atom+xml" href="/feed.xml" title="Argot Labs" />
+    <meta name="theme-color" content="#05070a" />
+    <script>
+      // before the first paint, so a reader who chose the light theme does not see a dark flash
+      try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}
+    </script>
+    <script type="module" crossorigin src="/assets/index-CTF2D2IJ.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CjGkkAJq.css">
+  </head>
+  <body>
+    <div id="root"><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="wrap header-row"><a class="wordmark" href="/"><svg class="bulb  wordmark-bulb" viewBox="0 0 200 224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><defs><radialGradient id="glow-mark" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe8be" stop-opacity="0.95"></stop><stop offset="35%" stop-color="#ffbe5c" stop-opacity="0.4"></stop><stop offset="100%" stop-color="#ffbe5c" stop-opacity="0"></stop></radialGradient></defs><circle class="bulb-glow" cx="100" cy="108" r="76" fill="url(#glow-mark)"></circle><g stroke="currentColor" stroke-width="8"><path class="bulb-line bulb-glass" pathLength="1" d="M 55.67 136.74 A 72 72 0 1 1 144.33 136.74"></path><path class="bulb-line bulb-neck" pathLength="1" d="M 55.67 136.74 L 78 188 M 144.33 136.74 L 122 188"></path><path class="bulb-line bulb-base" pathLength="1" d="M 73 188 H 127 M 77 201 H 123 M 82 214 H 118"></path></g><path class="bulb-line bulb-filament" pathLength="1" d="M 87 128 V 100 L 100 114 L 113 100 V 128" stroke-width="9"></path></svg><span>argot <em>labs</em></span></a><nav aria-label="Main"><a href="/releases/">Releases</a><a href="/blog/" aria-current="page">Blog</a><a href="/about/">About</a><a class="nav-out" href="https://github.com/argot-labs" rel="noopener">GitHub</a><a class="nav-out" href="https://huggingface.co/argot-labs" rel="noopener">Hugging Face</a><span class="theme-toggle" aria-hidden="true"></span></nav></div></header><main id="main"><article><header class="page-head"><div class="wrap"><p class="crumbs"><a href="/blog/">Blog</a> <span aria-hidden="true">/</span> <!-- -->8 December 2026</p><h1>Hybrid search lifts both embedding models we tested by about 7 points</h1><p class="lead">Adding a keyword search to the vector search raised recall@10 from .697 to .767 for our model and from .695 to .770 for gemini-embedding-2. How the mix works, what it costs, and a tool in argot-inference to measure it on your own data.</p><div class="post-meta"><ul class="tags" aria-label="Topics"><li>Release</li><li>Retrieval</li><li>Inference</li></ul><span>5<!-- --> min read · Argot Labs</span></div></div></header><div class="wrap post-grid"><aside class="side"><div class="side-box"><p class="side-title">This release</p><strong>argot-inference</strong><ul class="tags" aria-label="Facts"><li>about +7 points recall@10</li><li>any vector database</li><li>Apache 2.0</li></ul><p class="inline-links"><a href="https://github.com/argot-labs/argot-inference" rel="noopener">GitHub</a><a href="https://github.com/argot-labs/argot-inference/releases/tag/v0.2.0" rel="noopener">Release notes</a></p></div><nav class="toc" aria-label="On this page"><p class="side-title">On this page</p><ul><li><a href="#results-first" aria-current="location">Results first</a></li><li><a href="#how-the-mix-works">How the mix works</a></li><li><a href="#where-the-gain-comes-from">Where the gain comes from</a></li><li><a href="#measured-honestly">Measured honestly</a></li><li><a href="#cost">Cost</a></li><li><a href="#try-it-on-your-data">Try it on your data</a></li><li><a href="#limits">Limits</a></li></ul></nav></aside><div class="prose"><div><p>Vector search alone leaves accuracy on the table. On our benchmark, adding a plain keyword search
+(BM25) and mixing the two result lists raised recall@10 by about 7 points, <strong>for our model and for
+Google&#39;s gemini-embedding-2 alike</strong>. It costs under a millisecond a query on 2 CPUs.</p>
+<p>It is in <a href="https://github.com/argot-labs/argot-inference" rel="noopener">argot-inference</a> v0.2.0 as <code>argot-hybrid</code>, a
+tool that measures and tunes it on your own documents.</p>
+<h2 id="results-first">Results first</h2>
+<p>1,490 questions over 35,110 passages from one financial services provider, the benchmark behind
+<a href="/blog/artha-embed-indianfs-v1/">our model&#39;s scores</a>.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>vectors</th>
+<th>vectors only, r@10</th>
+<th>hybrid, r@10</th>
+<th>gain (95 % interval)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>artha-embed-indianfs-v1, int8, from argot-inference</td>
+<td>.697</td>
+<td><strong>.767</strong></td>
+<td>+7.0 (+4.3 to +9.8)</td>
+</tr>
+<tr>
+<td>gemini-embedding-2, 3072 dimensions</td>
+<td>.695</td>
+<td><strong>.770</strong></td>
+<td>+7.6 (+5.4 to +9.9)</td>
+</tr>
+</tbody></table></div>
+<p>The gain shows at every depth:</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>vectors</th>
+<th>search</th>
+<th>r@1</th>
+<th>r@3</th>
+<th>r@5</th>
+<th>r@10</th>
+<th>r@30</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>artha-embed-indianfs-v1</td>
+<td>vectors only</td>
+<td>.382</td>
+<td>.554</td>
+<td>.619</td>
+<td>.697</td>
+<td>.796</td>
+</tr>
+<tr>
+<td></td>
+<td>hybrid</td>
+<td><strong>.448</strong></td>
+<td><strong>.624</strong></td>
+<td><strong>.685</strong></td>
+<td><strong>.767</strong></td>
+<td><strong>.858</strong></td>
+</tr>
+<tr>
+<td>gemini-embedding-2</td>
+<td>vectors only</td>
+<td>.370</td>
+<td>.548</td>
+<td>.617</td>
+<td>.695</td>
+<td>.805</td>
+</tr>
+<tr>
+<td></td>
+<td>hybrid</td>
+<td><strong>.458</strong></td>
+<td><strong>.642</strong></td>
+<td><strong>.701</strong></td>
+<td><strong>.770</strong></td>
+<td><strong>.866</strong></td>
+</tr>
+</tbody></table></div>
+<p>Correct answers in first place went up by a fifth or more for both models (r@1 +7 and +9 points).</p>
+<p>The two models were level on vectors alone, and they are still level with hybrid search: no gap
+between them is outside its 95 % interval. Ours is 768 dimensions and runs on your own CPU; theirs is
+3072 dimensions behind an API. Hybrid search does not change that choice. It improves whichever you
+pick.</p>
+<h2 id="how-the-mix-works">How the mix works</h2>
+<ol>
+<li><strong>Vector search.</strong> The top 200 passages and their cosine scores, from your vector database.</li>
+<li><strong>Keyword search.</strong> The top 200 passages by BM25 over the title, section and text of each passage.
+English words are stemmed and English stopwords are dropped from the query.</li>
+<li><strong>Union.</strong> A passage found by one search and not the other gets the lowest score of the list it
+is missing from.</li>
+<li><strong>Mix.</strong> Standardise each list&#39;s scores over the union (z-scores), then rank by
+<code>0.6 × vector + 0.4 × keyword</code>.</li>
+</ol>
+<p>Nothing here needs a particular database. Step 2 can come from Postgres full-text search,
+OpenSearch or SQLite FTS5, next to whatever holds your vectors. The argot-inference server stays
+embeddings-only.</p>
+<p>We also tried reciprocal rank fusion (mixing ranks rather than scores), other weights, field weights,
+and boosting passages from the same page. Mixing scores was as good as anything else, and boosting by
+page did not help.</p>
+<h2 id="where-the-gain-comes-from">Where the gain comes from</h2>
+<p>Keyword search is strong on this kind of text. Alone, BM25 reaches .679 r@10, close to either
+embedding model. The two make different mistakes, so the mix beats both.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>r@10 by query type</th>
+<th>ours, vectors</th>
+<th>ours, hybrid</th>
+<th>Gemini, vectors</th>
+<th>Gemini, hybrid</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>short keyword queries (333)</td>
+<td>.435</td>
+<td>.502</td>
+<td>.390</td>
+<td>.489</td>
+</tr>
+<tr>
+<td>abbreviations (87)</td>
+<td>.736</td>
+<td>.793</td>
+<td>.736</td>
+<td>.805</td>
+</tr>
+<tr>
+<td>typos (335)</td>
+<td>.728</td>
+<td>.800</td>
+<td>.782</td>
+<td>.836</td>
+</tr>
+<tr>
+<td>full questions (335)</td>
+<td>.782</td>
+<td>.866</td>
+<td>.782</td>
+<td>.863</td>
+</tr>
+<tr>
+<td>English (1,223)</td>
+<td>.662</td>
+<td>.745</td>
+<td>.674</td>
+<td>.749</td>
+</tr>
+<tr>
+<td>Hindi (267)</td>
+<td>.858</td>
+<td>.869</td>
+<td>.790</td>
+<td>.869</td>
+</tr>
+</tbody></table></div>
+<p>Every slice improves. Short keyword queries remain the hardest. In Hindi our model gains little, as
+it was already strong there. The stemmer is English-only, so Hindi words have to match exactly.</p>
+<h2 id="measured-honestly">Measured honestly</h2>
+<ul>
+<li><strong>Out of fold.</strong> The hybrid rows use settings chosen by 5-fold cross-validation and scored on the
+fold they were not chosen on. Each fold keeps all the questions written from one page together, so
+no page is both tuned and tested. The defaults above came from this benchmark; with them, scores are
+within a point of the out-of-fold ones.</li>
+<li><strong>Intervals.</strong> 95 % intervals come from resampling the 222 source pages, not single questions.</li>
+<li><strong>Everything from the shipped code.</strong> Our rows use vectors from argot-inference (int8) and the Rust
+BM25 and fusion in <code>argot-hybrid</code>. The Gemini rows use the vectors we scored on 2 December, mixed
+with the same BM25 lists.</li>
+<li><strong>Why we did not publish hybrid numbers before.</strong> Our first prototype used SQLite FTS5 and meant to
+weight titles three times. FTS5 counts every column, including the id, so it weighted the section
+instead, and the mix gained only about 2 points. With BM25 weighted as intended, the gain is about
+7.</li>
+</ul>
+<h2 id="cost">Cost</h2>
+<p>Inside a container limited to 2 CPUs and 4 GB (Linux on an Apple M1 Pro):</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>step</th>
+<th>time</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>BM25 and the mix, per query</td>
+<td>0.76 ms</td>
+</tr>
+<tr>
+<td>building the BM25 index, 35,110 passages</td>
+<td>1.8 s</td>
+</tr>
+<tr>
+<td>whole evaluation, peak memory</td>
+<td>0.79 GB</td>
+</tr>
+</tbody></table></div>
+<p>Encoding the query is still most of the time: about 50 ms on 2 CPUs
+(<a href="/blog/argot-inference/">measured here</a>).</p>
+<h2 id="try-it-on-your-data">Try it on your data</h2>
+<p><code>argot-hybrid</code> reads JSON lines: your passages (<code>id</code>, <code>text</code>, and <code>title</code> and <code>section</code> if you have
+them) and, to measure, questions with the ids of their answers.</p>
+<pre><code class="language-bash">git clone https://github.com/argot-labs/argot-inference &amp;&amp; cd argot-inference
+scripts/fetch_model.sh &amp;&amp; export ORT_DYLIB_PATH=$(scripts/fetch_onnxruntime.sh)
+cargo build --release -p argot-hybrid
+
+# vectors only, keyword only and hybrid, with intervals
+target/release/argot-hybrid eval --model-dir model --docs docs.jsonl --queries queries.jsonl \
+  --doc-vectors docs.f32 --query-vectors queries.f32
+
+# choose settings for your data, with cross-validation
+target/release/argot-hybrid tune --model-dir model --docs docs.jsonl --queries queries.jsonl \
+  --doc-vectors docs.f32 --query-vectors queries.f32
+</code></pre>
+<p><code>tune</code> reports the gain to expect on questions it did not tune on, and prints the settings to use.
+With a few hundred labelled questions or fewer, keep the defaults unless <code>tune</code> shows a clear gain.
+The <a href="https://github.com/argot-labs/argot-inference#hybrid-search-add-keyword-search-to-the-vectors" rel="noopener">README</a>
+has the details.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>One benchmark, from one provider&#39;s pages; your mix of query types decides your gain.</li>
+<li>The keyword side stems English only.</li>
+<li><code>argot-hybrid</code> searches in memory to measure. In production, run the mix next to your own vector
+and keyword stores.</li>
+</ul>
+</div><nav class="pager" aria-label="More posts"><a href="/blog/artha-embed-indianfs-v1/"><span>Older</span>What a one-epoch fine-tune on a laptop buys</a></nav></div></div></article></main><footer class="site-footer"><div class="wrap foot"><div><a class="wordmark" href="/"><svg class="bulb  wordmark-bulb" viewBox="0 0 200 224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><defs><radialGradient id="glow-mark" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe8be" stop-opacity="0.95"></stop><stop offset="35%" stop-color="#ffbe5c" stop-opacity="0.4"></stop><stop offset="100%" stop-color="#ffbe5c" stop-opacity="0"></stop></radialGradient></defs><circle class="bulb-glow" cx="100" cy="108" r="76" fill="url(#glow-mark)"></circle><g stroke="currentColor" stroke-width="8"><path class="bulb-line bulb-glass" pathLength="1" d="M 55.67 136.74 A 72 72 0 1 1 144.33 136.74"></path><path class="bulb-line bulb-neck" pathLength="1" d="M 55.67 136.74 L 78 188 M 144.33 136.74 L 122 188"></path><path class="bulb-line bulb-base" pathLength="1" d="M 73 188 H 127 M 77 201 H 123 M 82 214 H 118"></path></g><path class="bulb-line bulb-filament" pathLength="1" d="M 87 128 V 100 L 100 114 L 113 100 V 128" stroke-width="9"></path></svg><span>argot <em>labs</em></span></a><p>Local, domain-specific models, engineered to run fast.</p></div><div><p class="side-title">Releases</p><ul><li><a href="/blog/hybrid-search/">argot-inference</a></li><li><a href="/blog/argot-inference/">argot-inference</a></li><li><a href="/blog/artha-embed-indianfs-v1/">artha-embed-indianfs-v1</a></li></ul></div><div><p class="side-title">Read</p><ul><li><a href="/blog/">Blog (3)</a></li><li><a href="/about/">About</a></li><li><a href="/feed.xml">Feed</a></li></ul></div><div><p class="side-title">Elsewhere</p><ul><li><a href="https://github.com/argot-labs">GitHub</a></li><li><a href="https://huggingface.co/argot-labs">Hugging Face</a></li></ul></div><p class="fine">© 2026 Argot Labs. This site sets no cookies and loads nothing from other servers.</p></div></footer></div>
+  </body>
+</html>
